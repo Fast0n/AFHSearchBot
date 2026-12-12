@@ -52,23 +52,29 @@ def find(update, context):
 
 
 def name(update, context):
+    if update.message.text not in type_:
+        update.message.reply_text("Scegli una delle opzioni della tastiera",
+                                  reply_markup=ReplyKeyboardMarkup(typepad, one_time_keyboard=True, resize_keyboard=True))
+        return NAME
+
     context.user_data['type'] = update.message.text
     update.message.reply_text(
         "Nome " + type_[update.message.text], reply_markup=ReplyKeyboardRemove())
 
-    if context.user_data['search_type'] == "/find":
-        update.message.reply_text("Quanti file vuoi visualizzare? (Solo numeri)",  parse_mode=ParseMode.MARKDOWN,
-                                  reply_markup=ReplyKeyboardMarkup(reply_keyboard, one_time_keyboard=True, resize_keyboard=True))
-        return ELEMENTSEARCH
-
-    elif context.user_data['search_type'] == "/direct":
-        context.user_data['elementseach'] = update.message.text
-        return RESULT
+    # Sia /find che /direct: il prossimo messaggio è il nome da cercare
+    # (prima /direct salvava il tipo, es. "files", come termine di ricerca)
+    return ELEMENTSEARCH
 
 
 def elementsearch(update, context):
     context.user_data['elementseach'] = update.message.text
 
+    if context.user_data['search_type'] == "/direct":
+        return result(update, context)
+
+    # /find: chiede quanti risultati mostrare DOPO aver ricevuto il nome
+    update.message.reply_text("Quanti file vuoi visualizzare? (Solo numeri)", parse_mode=ParseMode.MARKDOWN,
+                              reply_markup=ReplyKeyboardMarkup(reply_keyboard, one_time_keyboard=True, resize_keyboard=True))
     return RESULT
 
 
@@ -76,40 +82,48 @@ def result(update, context):
 
     link = "https://www.androidfilehost.com/?w=search&s=" + context.user_data['elementseach'].lower().replace(" ", "-") + \
         "&type=" + context.user_data['type']
-    URL = url_api + "?search=" + \
-        context.user_data['elementseach'].replace(
-            ' ', '%20') + "&type=" + context.user_data['type']
 
-    r = requests.get(URL, allow_redirects=True)
+    if context.user_data['search_type'] == '/find':
+        try:
+            nfile = int(update.message.text) - 1
+        except ValueError:
+            nfile = 4
+    else:
+        nfile = 4
 
     try:
+        r = requests.get(url_api, params={'search': context.user_data['elementseach'],
+                                          'type': context.user_data['type']},
+                         allow_redirects=True, timeout=20)
         json_data = json.loads(r.text)
-        update.message.reply_text("Ho cercando: \n`" +
+        update.message.reply_text("Ho cercato: \n`" +
                                   link + "`", parse_mode='Markdown', reply_markup=InlineKeyboardMarkup(
                                       [[InlineKeyboardButton(text="Scopri di più",
                                                              url=link)]]))
 
-        for key in json_data.keys():
-            if context.user_data['search_type'] == '/find':
-                nfile = int(update.message.text) - 1
-            else:
-                nfile = 4
-            if (int(key) <= nfile):
+        # afhsearch-api restituisce una lista; le versioni vecchie un dict {"0": ..., "1": ...}
+        if isinstance(json_data, dict):
+            json_data = [json_data[k] for k in sorted(json_data, key=int)]
+        if not json_data:
+            raise ValueError("nessun risultato")
+
+        for index, item in enumerate(json_data):
+            if index <= nfile:
                 if (context.user_data['type'] == 'files'):
-                    textMessage = ("📦 [" + json_data[key]['name'] + "](" +
-                                   json_data[key]['url'] + ")\n\n⬇️ `(" + json_data[key]['ndownload'] + ")`" + "\nℹ️ *" + json_data[key]['size'] + "\n🗓️ " + json_data[key]['upload_date'] + "*")
+                    textMessage = ("📦 [" + item['name'] + "](" +
+                                   item['url'] + ")\n\n⬇️ `(" + item['ndownload'] + ")`" + "\nℹ️ *" + item['size'] + "\n🗓️ " + item['upload_date'] + "*")
                 if (context.user_data['type'] == 'devices'):
-                    textMessage = ("📲 [" + json_data[key]['name'] + "](" +
-                                   json_data[key]['url'] + ")\n\n📱 `(" + json_data[key]['codename'] + ")`")
+                    textMessage = ("📲 [" + item['name'] + "](" +
+                                   item['url'] + ")\n\n📱 `(" + item['codename'] + ")`")
                 if (context.user_data['type'] == 'developers'):
-                    textMessage = ("👤 [" + json_data[key]['name'] + "](" +
-                                   json_data[key]['url'] + ")")
+                    textMessage = ("👤 [" + item['name'] + "](" +
+                                   item['url'] + ")")
                 update.message.reply_text(textMessage,
                                           parse_mode='Markdown', reply_markup=ReplyKeyboardRemove())
 
     except Exception as e:
-        print(e)
-        update.message.reply_text("*Nessun file trovato. Prova command cercare qualcosa di più specifico*",
+        logger.warning("Ricerca fallita: %s", e)
+        update.message.reply_text("*Nessun file trovato. Prova a cercare qualcosa di più specifico*",
                                   parse_mode='Markdown', reply_markup=ReplyKeyboardRemove())
     return ConversationHandler.END
 
@@ -140,7 +154,6 @@ def main():
     # Get the dispatcher to register handlers
     dp = updater.dispatcher
 
-    # Add conversation handler with the states GENDER, PHOTO, LOCATION and BIO
     conv_handler = ConversationHandler(
         entry_points=[MessageHandler(Filters.text & (~Filters.regex(
             '^(/start)$') & (~Filters.regex('^(/dona)$')) & (~Filters.regex('^(/direct)$') & (~Filters.regex('^(/find)$')))), find)],

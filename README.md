@@ -1,7 +1,7 @@
 # Android File Host Search Bot
-[![Donate](https://img.shields.io/badge/Donate-PayPal-blue?style=flat-square)](https://paypal.me/fast0n) [![License](https://img.shields.io/github/license/Fast0n/MediterraneabusBot)](https://github.com/Fast0n/AFHSearchBot/blob/master/LICENSE) 
+[![Donate](https://img.shields.io/badge/Donate-PayPal-blue?style=flat-square)](https://paypal.me/fast0n) [![License](https://img.shields.io/github/license/Fast0n/AFHSearchBot)](https://github.com/Fast0n/AFHSearchBot/blob/master/LICENSE) 
 
-<img src='img/logo.png' alt='AFHSearchBot' height='150' /></a>
+<img src='img/logo.png' alt='AFHSearchBot' height='150' />
 
 Semplice Bot Telegram per la ricerca di file/dispositivi/sviluppatori su Android File Host.
 
@@ -15,3 +15,16 @@ This is an unofficial bot developed to learn. Android File Host is not responsib
 
 This program comes with ABSOLUTELY NO WARRANTY.
 This is free software, and you are welcome to redistribute it.
+## Installazione
+
+Requisiti: Python 3.8–3.12 (python-telegram-bot 13 non supporta Python 3.13).
+
+```bash
+git clone https://github.com/Fast0n/AFHSearchBot.git
+cd AFHSearchBot
+pip install -r requirements.txt
+cp settings_dist.py settings.py   # token del bot e URL di afhsearch-api
+python3 AFHSearchBot.py
+```
+
+Comandi: `/find` (scegli quanti risultati), `/direct` (primi 5 risultati), `/dona`.
